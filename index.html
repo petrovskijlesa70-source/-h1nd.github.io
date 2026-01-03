@@ -1,0 +1,226 @@
+
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Merry Christmas - Local Python Version</title>
+    <!-- Tailwind CSS для стилизации -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React и Babel для работы без сборки -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        @keyframes fall {
+            to { transform: translateY(110vh) rotate(360deg); }
+        }
+        .snowflake-anim {
+            animation: fall linear forwards;
+        }
+        body {
+            background: radial-gradient(circle at center, #001d3d 0%, #000814 100%);
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        // Адрес вашего локального Python сервера
+        const API_URL = "http://127.0.0.1:5000/api";
+
+        const App = () => {
+            const [isAdmin, setIsAdmin] = React.useState(false);
+            const [email, setEmail] = React.useState('');
+            const [showModal, setShowModal] = React.useState(false);
+            const [sent, setSent] = React.useState(false);
+            const [leads, setLeads] = React.useState([]);
+            const [snowflakes, setSnowflakes] = React.useState([]);
+            const [loading, setLoading] = React.useState(false);
+
+            // Следим за хешем (#admin) и создаем снег
+            React.useEffect(() => {
+                const checkHash = () => setIsAdmin(window.location.hash === '#admin');
+                checkHash();
+                window.addEventListener('hashchange', checkHash);
+
+                const interval = setInterval(() => {
+                    setSnowflakes(prev => [...prev.slice(-30), {
+                        id: Math.random(),
+                        left: Math.random() * 100,
+                        size: Math.random() * 10 + 10,
+                        duration: Math.random() * 5 + 3,
+                        opacity: Math.random() * 0.6 + 0.2
+                    }]);
+                }, 400);
+
+                return () => {
+                    window.removeEventListener('hashchange', checkHash);
+                    clearInterval(interval);
+                };
+            }, []);
+
+            // Загрузка данных для админки
+            React.useEffect(() => {
+                if (isAdmin) {
+                    fetch(`${API_URL}/get-emails`)
+                        .then(res => res.json())
+                        .then(data => setLeads(data))
+                        .catch(err => console.error("Ошибка подключения к серверу:", err));
+                }
+            }, [isAdmin]);
+
+            // Отправка почты на Python сервер
+            const handleSendEmail = async (e) => {
+                e.preventDefault();
+                setLoading(true);
+                try {
+                    const response = await fetch(`${API_URL}/save-email`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email })
+                    });
+
+                    if (response.ok) {
+                        setSent(true);
+                        setTimeout(() => {
+                            setShowModal(false);
+                            setSent(false);
+                            setEmail('');
+                        }, 2500);
+                    } else {
+                        throw new Error("Ошибка сервера");
+                    }
+                } catch (err) {
+                    alert("Ошибка! Убедитесь, что ваш Python сервер запущен.");
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            // Страница администратора
+            if (isAdmin) {
+                return (
+                    <div className="min-h-screen bg-[#020617] text-white p-8 font-sans animate-fadeIn">
+                        <div className="max-w-4xl mx-auto">
+                            <div className="flex justify-between items-center mb-10">
+                                <h1 className="text-4xl font-black text-red-500 tracking-tighter">АДМИН-ПАНЕЛЬ</h1>
+                                <button
+                                    onClick={() => window.location.hash = ''}
+                                    className="px-6 py-2 bg-white/10 hover:bg-white/20 rounded-full text-sm transition-all border border-white/10"
+                                >
+                                    Назад на сайт
+                                </button>
+                            </div>
+                            <div className="bg-slate-900 border border-white/10 rounded-[32px] overflow-hidden shadow-2xl backdrop-blur-md">
+                                <table className="w-full text-left">
+                                    <thead className="bg-white/5">
+                                        <tr>
+                                            <th className="p-6 text-slate-400 text-xs uppercase tracking-widest font-bold">Email пользователя</th>
+                                            <th className="p-6 text-slate-400 text-xs uppercase tracking-widest font-bold">Дата записи</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-white/5">
+                                        {leads.map((l, i) => (
+                                            <tr key={i} className="hover:bg-white/5 transition-colors">
+                                                <td className="p-6 text-yellow-400 font-medium">{l.email}</td>
+                                                <td className="p-6 text-slate-400 font-mono text-sm">{l.timestamp}</td>
+                                            </tr>
+                                        ))}
+                                        {leads.length === 0 && (
+                                            <tr>
+                                                <td colSpan="2" className="p-20 text-center text-slate-500 italic">
+                                                    Пока никто не оставил почту...
+                                                </td>
+                                            </tr>
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            // Главная страница
+            return (
+                <div className="relative min-h-screen w-full flex items-center justify-center font-sans overflow-hidden">
+                    {snowflakes.map(s => (
+                        <div key={s.id} className="snowflake-anim fixed text-white pointer-events-none z-10" style={{
+                            left: s.left + 'vw', fontSize: s.size + 'px', opacity: s.opacity, top: '-50px',
+                            animationDuration: s.duration + 's'
+                        }}>❄</div>
+                    ))}
+
+                    <div className="relative z-20 p-12 rounded-[50px] text-center max-w-lg mx-4 bg-white/5 border border-white/20 backdrop-blur-xl shadow-2xl transition-all duration-500 hover:scale-[1.01]">
+                        <div className="text-8xl mb-6 select-none animate-bounce">🎄</div>
+                        <h1 className="text-6xl font-black text-white mb-4 tracking-tighter drop-shadow-2xl italic">
+                            Merry <span className="text-red-500">Christmas!</span>
+                        </h1>
+                        <p className="text-blue-100/70 text-xl mb-12 font-light leading-relaxed">
+                            Оставьте свою почту и получите праздничный сюрприз прямо сейчас!
+                        </p>
+                        <button
+                            onClick={() => setShowModal(true)}
+                            className="bg-red-600 hover:bg-red-500 text-white font-black py-6 px-16 rounded-3xl shadow-[0_15px_35px_rgba(220,38,38,0.4)] transition-all active:scale-95 text-xl tracking-wide"
+                        >
+                            ПОЛУЧИТЬ ПОДАРОК 🎁
+                        </button>
+                    </div>
+
+                    {showModal && (
+                        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 backdrop-blur-sm p-6">
+                            <div className="bg-white rounded-[40px] p-12 max-w-sm w-full text-center shadow-2xl relative">
+                                {!sent ? (
+                                    <form onSubmit={handleSendEmail} className="space-y-6">
+                                        <div className="text-5xl mb-2">🎅</div>
+                                        <h2 className="text-3xl font-black text-slate-900 leading-none">ПОЧТИ ГОТОВО!</h2>
+                                        <p className="text-slate-500 text-sm font-medium">Куда Деду Морозу отправить твой подарок?</p>
+                                        <input
+                                            type="email"
+                                            required
+                                            disabled={loading}
+                                            placeholder="Ваш E-mail"
+                                            className="w-full px-6 py-5 bg-slate-100 border-none rounded-2xl outline-none text-black text-center text-lg focus:ring-4 focus:ring-red-100 transition-all placeholder:text-slate-300"
+                                            value={email}
+                                            onChange={(e) => setEmail(e.target.value)}
+                                        />
+                                        <div className="flex flex-col gap-3">
+                                            <button
+                                                type="submit"
+                                                disabled={loading}
+                                                className="w-full bg-green-600 text-white py-5 rounded-2xl font-black hover:bg-green-500 shadow-xl transition-all active:translate-y-1"
+                                            >
+                                                {loading ? 'ОТПРАВКА...' : 'ОТПРАВИТЬ ✨'}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowModal(false)}
+                                                className="w-full py-2 text-slate-400 text-sm font-bold hover:text-slate-600 transition-colors uppercase"
+                                            >
+                                                Отмена
+                                            </button>
+                                        </div>
+                                    </form>
+                                ) : (
+                                    <div className="py-12">
+                                        <div className="text-7xl mb-6 animate-pulse">🔔</div>
+                                        <h2 className="text-3xl font-black text-slate-900 tracking-tighter uppercase">Отправлено!</h2>
+                                        <p className="text-slate-500 mt-2 font-medium italic">Чудо уже в пути!</p>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
